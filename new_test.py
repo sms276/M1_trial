@@ -102,7 +102,5 @@ else:
 
     netlist.write_netlist(r"C:\sms\classes\ee340\F25\lab\test\cir.net")
 
-
-
 print(comment)
 print("done")
