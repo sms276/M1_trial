@@ -79,6 +79,41 @@ def chk_source(netlist):
 
     return error
 
+def test_bias(netlist):
+    #Check bias
+    #The voltage across the current source needs to be greater than 0.5V
+
+    #(1) Turn on the voltage source with noise
+    #(2) Turn on all of the current sources
+    #(3) Add the .meas command (all of the nodes are the same)
+    #(4) Run the simulation
+    #(5) Extract the voltage across the current source
+
+    #(1) Turn on the voltage source with noise
+    voltage_srcs = netlist.get_components(prefixes="V")
+    netlist.set_element_model(voltage_srcs[0], "SINE(3.3 30m 1481)")  
+
+    #(2)Turn on all of the current sources
+    current_srcs = netlist.get_components(prefixes="I")
+    netlist.set_element_model(current_srcs[0], "1m")
+    netlist.set_element_model(current_srcs[1], "SINE(0 400n 60)")
+    netlist.set_element_model(current_srcs[2], "SINE(0 400n 40k)")
+    netlist.set_element_model(current_srcs[3], "SINE(0 40n 1250)") 
+    pos, neg = extract_source_nodes(netlist, current_srcs[0])
+
+    #(3) Add the .meas command (all of the nodes are the same)
+    instructions = [".tran 0 0.1833 0.1667", ".meas tran vmin min V({pos}, {neg})".format(pos=pos, neg=neg)]
+    for instruction in instructions:
+        netlist.add_instruction(instruction)
+
+    #(4) Run the simulation    
+    raw, log = runner.run_now(netlist)
+    reader = LTSpiceLogReader(log)
+
+    #(5) Extract the voltage across the current source
+    vbias = reader["vmin"][0]
+    return vbias
+
 # begin checking the submitted file
 if ".asc" not in ascfile:
     error = True
@@ -99,6 +134,18 @@ if error:
     print(comment)
 else:
     _clear_netlist(netlist)
+    
+    #(1) biasing specification
+    #voltage across current source > 0.5V
+    vbias=test_bias(netlist)
+    if vbias < 0.5:
+        error=True
+        comment=comment + "\n The voltage across the current source is " + str(vbias) +", which is less than 0.5V.  The photodiode is in forward active and is not working."
+        comment=comment + "\n This means that you failed the biasing specification."
+    else:
+        comment=comment + "\n The voltage across the current source is " + str(vbias) +", which is greater than 0.5V.  The photodiode is in reverse active and is working."
+        comment=comment + "\n This means that you passed the biasing specification.\n"
+
 
     netlist.write_netlist(r"C:\sms\classes\ee340\F25\lab\test\cir.net")
 
